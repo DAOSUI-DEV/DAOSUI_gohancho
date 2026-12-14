@@ -150,7 +150,8 @@ function rLog() {
     '<div class="sumr"><p>食事 <b>' + d.rows.length + '</b> 件</p><p>1日の摂取目安 <b class="num">' + fmt(g) + '</b> kcal</p><p>' + (diff >= 0 ? '目安まで <b class="num">' + fmt(diff) + '</b> kcal' : '目安を <b class="num">' + fmt(-diff) + '</b> kcal 超えています') + '</p></div></div>' +
     '<div class="pfc3"><div class="P">P たんぱく質<span class="num">' + r1(d.p) + ' g</span>' + pp[0] + '%</div><div class="F">F 脂質<span class="num">' + r1(d.f) + ' g</span>' + pp[1] + '%</div><div class="C">C 炭水化物<span class="num">' + r1(d.c) + ' g</span>' + pp[2] + '%</div></div>';
   $('#logshare').innerHTML = d.rows.length ? shareBtns('day|' + id + '|' + S.logD, MN[id] + 'のこの日をLINEで送る') : '';
-  $('#logmeals').innerHTML = d.rows.length ? d.rows.map(r => { const m = r.m; return '<button class="ml" data-a="open" data-v="' + esc(m.id) + '">' + (m.photo ? '<img class="th" src="' + esc(m.photo) + '" alt="" loading="lazy">' : '<span class="th">' + esc(m.slot) + '</span>') + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' ' + esc(m.slot) + (r.s === 1 ? '' : ' · ' + shL(r.s) + 'を食べた') + '</small></span><span class="k num">' + fmt(m.kcal * r.s) + '<small>kcal</small></span></button>'; }).join('') : '<p class="none">この日の記録はまだありません</p>';
+  $('#logmeals').innerHTML = (d.rows.length ? d.rows.map(r => { const m = r.m; return '<button class="ml" data-a="open" data-v="' + esc(m.id) + '">' + (m.photo ? '<img class="th" src="' + esc(m.photo) + '" alt="" loading="lazy">' : '<span class="th">' + esc(m.slot) + '</span>') + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' ' + esc(m.slot) + (r.s === 1 ? '' : ' · ' + shL(r.s) + 'を食べた') + '</small></span><span class="k num">' + fmt(m.kcal * r.s) + '<small>kcal</small></span></button>'; }).join('') : '<p class="none">この日の記録はまだありません</p>') +
+    (d.rows.length ? '<div class="shr"><button class="act" data-a="align">' + MN[id] + 'と同じものを食べた人に付ける</button></div>' : '');
   const days = [];
   for (let i = 6; i >= 0; i--) days.push(addD(S.logD, -i));
   const ks = days.map(x => dayOf(id, x).k), mx = Math.max(g * 1.15, ...ks);
@@ -467,6 +468,45 @@ async function save() {
   finally { for (const b of bs) b.disabled = false; }
 }
 
+/* ---- ほかの人にも付ける（同じ物を食べた時にまとめて揃える） ---- */
+function alDefault() {
+  const A = S.al, others = dayOf(A.to, A.date).rows;
+  A.sel = new Set(dayOf(A.from, A.date).rows.filter(r => !(r.m.eaters[A.to] > 0) && !others.some(o => o.m.slot === r.m.slot)).map(r => r.m.id));
+}
+function openAlign() {
+  const from = S.logM, to = S.me && S.me !== from ? S.me : M.find(x => x.id !== from).id;
+  S.al = { from, date: S.logD, to, sel: new Set() };
+  alDefault(); rAlign(); show('#s-align'); $('#s-align').scrollTop = 0;
+}
+function rAlign() {
+  const A = S.al, d = dayOf(A.from, A.date), others = dayOf(A.to, A.date).rows;
+  $('#al-sub').textContent = MN[A.from] + 'の' + md(A.date) + 'の記録を、同じ物を食べた人の分にも付けます。';
+  $('#al-to').innerHTML = M.filter(x => x.id !== A.from).map(x => '<button class="chip" data-a="alto" data-v="' + x.id + '" aria-pressed="' + (A.to === x.id) + '">' + x.n + '</button>').join('');
+  $('#al-list').innerHTML = d.rows.map(r => {
+    const m = r.m, has = (m.eaters[A.to] || 0) > 0, clash = has ? null : others.find(o => o.m.slot === m.slot);
+    return '<label class="alr' + (has ? ' dis' : '') + '"><input type="checkbox" data-al="' + esc(m.id) + '"' + (A.sel.has(m.id) && !has ? ' checked' : '') + (has ? ' disabled' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' ' + esc(m.slot) + ' · ' + esc(MN[A.from]) + ' ' + (r.s === 1 ? '全部' : shL(r.s)) + ' · ' + fmt(m.kcal * r.s) + ' kcal' +
+      (has ? ' · ' + esc(MN[A.to]) + 'は付いています' : '') + (clash ? ' · ' + esc(MN[A.to]) + 'の' + esc(m.slot) + 'に「' + esc(clash.m.name) + '」があります' : '') + '</small></span></label>';
+  }).join('') || '<p class="none">この日の記録はありません</p>';
+  const n = [...A.sel].filter(id => d.rows.some(r => r.m.id === id && !(r.m.eaters[A.to] > 0))).length;
+  const b = $('#al-do');
+  b.textContent = n ? n + '件を' + MN[A.to] + 'にも付ける' : '記録を選んでね';
+  b.disabled = !n;
+}
+async function doAlign(btn) {
+  const A = S.al, ids = [...A.sel];
+  btn.disabled = true; btn.textContent = '揃えています…';
+  let n = 0;
+  for (const id of ids) {
+    const m = find(id);
+    if (!m || !(m.eaters[A.from] > 0) || m.eaters[A.to] > 0) continue;
+    const eaters = Object.assign({}, m.eaters);
+    eaters[A.to] = m.eaters[A.from];
+    try { await S.group.save(Object.assign({}, m, { eaters, u: Date.now(), w: S.dev })); n++; } catch { }
+  }
+  closeSheet('align'); rebuild(); render();
+  toast(n + '件を' + MN[A.to] + 'にも付けました');
+}
+
 /* ---- いいね・削除 ---- */
 async function like(id) {
   if (!S.me) { openMe(() => like(id)); return; }
@@ -543,6 +583,9 @@ document.addEventListener('click', e => {
   else if (a === 'clsave') clSave(t);
   else if (a === 'cloff') confirmDlg('Claudeでの推定をオフにして、キーを消しますか？（3人のスマホから消えます。Console のキーも削除しておいてね）', async () => { try { await S.group.saveConfig({ targets: S.cfg.targets, ak: '' }); rSetCl(); toast('オフにしました'); } catch { toast('保存できませんでした'); } }, 'オフにする');
   else if (a === 'reload') location.reload();
+  else if (a === 'align') openAlign();
+  else if (a === 'alto') { S.al.to = v; alDefault(); rAlign(); }
+  else if (a === 'aldo') doAlign(t);
   else if (!F) return;
   else if (a === 'save') save();
   else if (a === 'clretry') runClaude(F.ai && F.ai.text || '');
@@ -587,10 +630,11 @@ $('#f-items').addEventListener('input', e => {
   rTot();
 });
 $('#albq').addEventListener('input', e => { S.albQ = e.target.value; rAlbum(); });
+$('#al-list').addEventListener('change', e => { const id = e.target.dataset.al; if (!id || !S.al) return; if (e.target.checked) S.al.sel.add(id); else S.al.sel.delete(id); rAlign(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('#dlg').hidden) { $('#dlg').hidden = true; return; }
-  for (const n of ['form', 'det', 'inv', 'set']) if (!$('#s-' + n).hidden) { closeSheet(n); return; }
+  for (const n of ['form', 'det', 'align', 'inv', 'set']) if (!$('#s-' + n).hidden) { closeSheet(n); return; }
 });
 /* 開いている間に別の招待リンクを開いた時 */
 window.addEventListener('hashchange', () => {

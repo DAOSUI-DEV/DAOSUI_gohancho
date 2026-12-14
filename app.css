@@ -238,3 +238,7 @@ h1,h2,h3,h4{margin:0;line-height:1.25}
 .in .card{margin-left:0;margin-right:0}
 .card>p:first-child{margin-top:0}.card>p:last-child{margin-bottom:0}
 @media (max-width:374px){.net{font-size:0;gap:0;padding:0 8px}.brand{font-size:18px}.me{padding-right:8px}}
+.alr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin-bottom:8px;padding:12px 14px;border-radius:14px;background:var(--card);cursor:pointer}
+.in .alr input{width:24px;height:24px;min-height:0;padding:0;margin:0;accent-color:var(--g)}
+.alr b{display:block;font-size:15px}.alr small{display:block;color:var(--mute);font-size:13px}
+.alr.dis{opacity:.55;cursor:default}
