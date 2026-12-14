@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://mqtt.eclipseprojects.io https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>ごはん帖</title>
+<meta name="description" content="写真を撮ってカロリーを記録し、3人で誰がどれだけ食べたかを共有するアプリ。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ごはん帖">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ebede6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111714" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="app.css">
+<script src="mqtt.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<header class="top"><div class="tin">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15h24c0 7-5.4 12-12 12S4 22 4 15z" fill="currentColor"/><path d="M7 15c1-4.5 5-6.5 9-6.5s8 2 9 6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7c-1.5-1.6 1.5-2.6 0-4.5M17 6.5c-1.5-1.6 1.5-2.6 0-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>ごはん帖</div>
+  <button class="net" id="net" data-a="settings" aria-label="通信の状態">つないでいます</button>
+  <button class="me" id="mebtn" data-a="me" aria-label="使う人を切り替える">あなたは？</button>
+  <button class="iconbtn" data-a="settings" aria-label="設定"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</div></header>
+
+<main>
+<section class="view" id="v-home">
+  <div class="vh"><h1>今日のみんな</h1><span id="todaylbl"></span></div>
+  <div class="today" id="today"></div>
+  <div class="chips" id="feedf" role="group" aria-label="表示する人"></div>
+  <div id="feed"></div>
+  <div class="empty" id="feedEmpty" hidden>
+    <svg viewBox="0 0 220 150" aria-hidden="true"><path d="M80 36c-8-10 8-16 0-28M110 32c-8-10 8-16 0-28M140 36c-8-10 8-16 0-28" fill="none" stroke="var(--mute)" stroke-width="3" stroke-linecap="round" opacity=".45"/><path d="M150 26l48 46M164 18l44 46" stroke="var(--C)" stroke-width="6" stroke-linecap="round"/><path d="M44 78c4-26 40-34 66-34s62 8 66 34z" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/><circle cx="96" cy="62" r="8" fill="var(--F)"/><path d="M28 78h164c0 38-37 64-82 64S28 116 28 78z" fill="var(--g)"/><path d="M60 104c18 9 82 9 100 0" stroke="var(--on)" stroke-width="3" fill="none" opacity=".35" stroke-linecap="round"/></svg>
+    <h2>写真を撮ると、カロリーがわかる。</h2>
+    <p>ごはんや飲み物を撮ると、スマホの中のAIが料理の候補を出して、kcal・PFCを計算します。ひとつの料理を誰がどれだけ食べたかも残せます。</p>
+    <ol class="steps"><li><b>撮る</b>写真を選ぶ</li><li><b>選ぶ</b>料理の候補から</li><li><b>分ける</b>誰がどれだけ</li></ol>
+    <button class="btn" data-a="add">最初の記録をする</button>
+  </div>
+  <button class="act more" id="feedMore" data-a="more" hidden>もっと見る</button>
+</section>
+
+<section class="view" id="v-log" hidden>
+  <div class="vh"><h1>きろく</h1><span>人ごと・日ごとの摂取量</span></div>
+  <div class="seg" id="logm" role="group" aria-label="表示する人"></div>
+  <div class="dnav"><button class="iconbtn" data-a="logd" data-v="-1" aria-label="前の日">‹</button><b id="logdate"></b><button class="act tdy" data-a="logd" data-v="0">今日</button><button class="iconbtn" data-a="logd" data-v="1" aria-label="次の日">›</button></div>
+  <div class="card" id="logsum"></div>
+  <div class="shr" id="logshare"></div>
+  <h2 class="sh">この日の食事</h2>
+  <div id="logmeals"></div>
+  <h2 class="sh">直近7日</h2>
+  <div class="card" id="logweek"></div>
+</section>
+
+<section class="view" id="v-album" hidden>
+  <div class="vh"><h1>アルバム</h1><span id="acount"></span></div>
+  <div class="chips" id="albf" role="group" aria-label="表示する人"></div>
+  <input class="srch" id="albq" type="search" placeholder="料理名で探す" aria-label="料理名で探す">
+  <div class="grid" id="alb"></div>
+  <p class="none" id="albEmpty" hidden>まだ記録がありません</p>
+</section>
+
+<section class="view" id="v-team" hidden>
+  <div class="vh"><h1>みんな</h1><span>誰がどれだけ食べたか</span></div>
+  <div class="dnav"><button class="iconbtn" data-a="teamd" data-v="-1" aria-label="前の日">‹</button><b id="teamdate"></b><button class="act tdy" data-a="teamd" data-v="0">今日</button><button class="iconbtn" data-a="teamd" data-v="1" aria-label="次の日">›</button></div>
+  <div id="teamrows"></div>
+  <div class="shr" id="teamshare"></div>
+  <h2 class="sh">直近7日の摂取kcal</h2>
+  <div class="card"><table class="wk" id="teamwk"></table></div>
+</section>
+</main>
+
+<nav class="nav" aria-label="メニュー"><div>
+  <button data-a="view" data-v="home" aria-current="page"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7v8.5a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg>ホーム</button>
+  <button data-a="view" data-v="log"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>きろく</button>
+  <button class="add" data-a="add"><span class="plus"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>記録する</button>
+  <button data-a="view" data-v="album"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>アルバム</button>
+  <button data-a="view" data-v="team"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M16 14.3a5.5 5.5 0 0 1 6 5.7"/></svg>みんな</button>
+</div></nav>
+
+<!-- 記録する -->
+<div class="sheet" id="s-form" hidden role="dialog" aria-modal="true" aria-labelledby="f-title"><div class="in">
+  <div class="shh"><button class="iconbtn" data-a="close" data-v="form" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="f-title">記録する</h2><button class="btn" data-a="save">保存</button></div>
+  <label class="pick" id="pick"><input type="file" id="file" accept="image/*" hidden><img id="prev" alt="選んだ写真" hidden><span class="pke" id="pke"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 8h3.2l1.8-3h6l1.8 3H20v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><b>写真を撮る・選ぶ</b><small>AIが料理の候補を出します</small></span></label>
+  <div class="prow" id="prow" hidden><button class="act" data-a="rmphoto">写真を外す</button></div>
+  <div id="f-ai"></div>
+  <div class="fld"><label for="f-q">料理・飲み物を探す</label><input id="f-q" type="search" placeholder="例：牛丼、カフェラテ、マック ポテト" autocomplete="off" enterkeyhint="search"><small>料理の目安・チェーン店のメニュー・食品成分表から探します</small></div>
+  <div id="f-res" class="res"></div>
+  <button class="act" data-a="manual">自分で入力する</button>
+  <h3 class="fh">食べた物（写っている全量）</h3>
+  <div id="f-items"></div>
+  <div class="card tot" id="f-tot"></div>
+  <div class="fld"><label for="f-name">記録の名前</label><input id="f-name" maxlength="60" autocomplete="off"><small>空なら、食べた物の名前を使います</small></div>
+  <h3 class="fh">だれがどれだけ食べた？</h3>
+  <p class="sub">ひとつの料理を分けたときは割合を選ぶと、各自のkcalに反映されます。</p>
+  <div id="f-eat"></div>
+  <h3 class="fh">いつ</h3>
+  <div class="chips np" id="f-slot" role="group" aria-label="食事の区分"></div>
+  <div class="dt"><input type="date" id="f-date" aria-label="日付"><input type="time" id="f-time" aria-label="時刻"></div>
+  <div class="fld"><label for="f-note">メモ</label><textarea id="f-note" rows="2" maxlength="300" placeholder="お店の名前、量のメモなど"></textarea></div>
+  <button class="btn wide" data-a="save">保存する</button>
+</div></div>
+
+<!-- 記録の詳細 -->
+<div class="sheet" id="s-det" hidden role="dialog" aria-modal="true" aria-label="記録の詳細"><div class="in">
+  <div class="shh"><button class="iconbtn" data-a="close" data-v="det" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>記録の詳細</h2></div>
+  <div id="det"></div>
+</div></div>
+
+<!-- 設定 -->
+<div class="sheet" id="s-set" hidden role="dialog" aria-modal="true" aria-label="設定"><div class="in">
+  <div class="shh"><button class="iconbtn" data-a="close" data-v="set" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>設定</h2></div>
+  <h3 class="fh">グループ</h3>
+  <p class="sub">3人で同じグループに入ると、記録が届け合われます。</p>
+  <div class="prow"><button class="btn" data-a="invite">メンバーを招待する</button><button class="act" data-a="join">別のグループに入る</button></div>
+  <h3 class="fh">この端末を使う人</h3>
+  <div class="mepick" id="set-me"></div>
+  <h3 class="fh">1日の摂取目安</h3>
+  <p class="sub">リングやバーの基準。3人全員に共有されます。</p>
+  <div id="set-t"></div>
+  <button class="btn wide" data-a="saveset">目安を保存する</button>
+  <h3 class="fh">写真のAI</h3>
+  <div class="card" id="set-ai"></div>
+  <h3 class="fh">通信</h3>
+  <div class="card" id="set-net"></div>
+  <h3 class="fh">このスマホのデータ</h3>
+  <p class="sub">消しても、ほかの人のスマホやサーバーの記録は消えません。同じグループのリンクを開けば、また届きます。</p>
+  <button class="act danger" data-a="wipe">このスマホの記録を消す</button>
+  <details class="itd"><summary>出典・ライセンス</summary><div class="lic">
+    <p>食品の成分：日本食品標準成分表（八訂）増補2023年から引用（文部科学省）。料理・コンビニの値は成分表などをもとにした目安、チェーン店は各社が公開している栄養成分（はらはちぶ DAOSUI_harahachibu のデータを使用）。</p>
+    <p>写真判定のAI：Google SigLIP base patch16-224（Apache-2.0）を Transformers.js（Apache-2.0）・ONNX Runtime Web（MIT）で動かしています。</p>
+    <p>通信：mqtt.js 5.15.1（MIT）。中継は無料の公開MQTTサーバー（HiveMQ・EMQX・Eclipse）。</p>
+  </div></details>
+</div></div>
+
+<!-- 招待 -->
+<div class="sheet" id="s-inv" hidden role="dialog" aria-modal="true" aria-labelledby="inv-h"><div class="in">
+  <div class="shh"><button class="iconbtn" data-a="close" data-v="inv" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="inv-h">メンバーを招待</h2></div>
+  <p>このリンクを、齋藤・古谷・柿原の3人のLINEに送ってください。開くと同じグループに入ります。</p>
+  <input id="inv-url" readonly aria-label="招待リンク">
+  <div class="prow" id="inv-btns"></div>
+  <p class="warn">リンクを知っている人は、だれでもこのグループの記録を見たり書いたりできます。3人のトーク以外には貼らないでください。</p>
+  <p class="sub">iPhoneで「ホーム画面に追加」して使う時は、追加したアプリのほうでもう一度このリンクを貼ってください（Safariとホーム画面のアプリは保存場所が別です）。</p>
+</div></div>
+
+<!-- はじめに -->
+<div class="sheet start" id="s-start" hidden role="dialog" aria-modal="true" aria-labelledby="st-h"><div class="in">
+  <div class="shh" id="st-x" hidden><button class="iconbtn" data-a="close" data-v="start" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <svg class="hero" viewBox="0 0 220 150" aria-hidden="true"><path d="M80 36c-8-10 8-16 0-28M110 32c-8-10 8-16 0-28M140 36c-8-10 8-16 0-28" fill="none" stroke="var(--mute)" stroke-width="3" stroke-linecap="round" opacity=".45"/><path d="M150 26l48 46M164 18l44 46" stroke="var(--C)" stroke-width="6" stroke-linecap="round"/><path d="M44 78c4-26 40-34 66-34s62 8 66 34z" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/><circle cx="96" cy="62" r="8" fill="var(--F)"/><path d="M28 78h164c0 38-37 64-82 64S28 116 28 78z" fill="var(--g)"/></svg>
+  <h2 id="st-h">ごはん帖</h2>
+  <p class="lead">写真で、3人のごはんを記録。<br>誰がどれだけ食べたかも、LINEで共有。</p>
+  <button class="btn wide" data-a="create">グループを作る</button>
+  <div class="fld"><label for="st-link">招待リンクをもらった人</label><textarea id="st-link" rows="2" placeholder="LINEで届いたリンクを貼る"></textarea></div>
+  <button class="btn ghost wide" data-a="joinlink">このリンクで参加する</button>
+  <p class="sub">記録は暗号化してから届け合います。サーバーもログインもありません。</p>
+</div></div>
+
+<!-- あなたは誰 -->
+<div class="sheet start" id="s-me" hidden role="dialog" aria-modal="true" aria-labelledby="me-h"><div class="in">
+  <h2 id="me-h">あなたは誰？</h2>
+  <p class="sub">記録の初期値や「いいね」に使います。あとで右上から変更できます。</p>
+  <div class="mepick" id="mepick"></div>
+</div></div>
+
+<div class="dlg" id="dlg" hidden role="alertdialog" aria-modal="true" aria-labelledby="dlgmsg"><div class="dbox"><p id="dlgmsg"></p><div><button class="btn ghost" data-a="dlgno">やめる</button><button class="btn" id="dlgyes" data-a="dlgyes">OK</button></div></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<noscript><p style="padding:24px">ごはん帖を使うには JavaScript をオンにしてね。</p></noscript>
+</body>
+</html>
