@@ -124,6 +124,16 @@
   <button class="btn wide" data-a="aldo" id="al-do">揃える</button>
 </div></div>
 
+<!-- まとめて直す -->
+<div class="sheet" id="s-fix" hidden role="dialog" aria-modal="true" aria-labelledby="fx-h"><div class="in">
+  <div class="shh"><button class="iconbtn" data-a="close" data-v="fix" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="fx-h">まとめて直す</h2><button class="btn" data-a="fxdo">保存</button></div>
+  <div class="dnav"><button class="iconbtn" data-a="fxd" data-v="-1" aria-label="前の日">‹</button><b id="fx-date"></b><button class="iconbtn" data-a="fxd" data-v="1" aria-label="次の日">›</button></div>
+  <p class="sub">記録ごとに、3人がどれだけ食べたかを選び直せます。黄色の枠が変えたところ。「保存」を押すまで反映されません。</p>
+  <div class="fxsum" id="fx-sum"></div>
+  <div id="fx-list"></div>
+  <button class="btn wide" data-a="fxdo">保存</button>
+</div></div>
+
 <!-- 設定 -->
 <div class="sheet" id="s-set" hidden role="dialog" aria-modal="true" aria-label="設定"><div class="in">
   <div class="shh"><button class="iconbtn" data-a="close" data-v="set" aria-label="閉じる"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>設定</h2></div>
@@ -140,6 +150,8 @@
   <div class="card" id="set-cl"></div>
   <h3 class="fh">スマホの中の写真AI</h3>
   <div class="card" id="set-ai"></div>
+  <h3 class="fh">変更の履歴（このスマホ）</h3>
+  <div class="card" id="set-undo"></div>
   <h3 class="fh">通信</h3>
   <div class="card" id="set-net"></div>
   <h3 class="fh">このスマホのデータ</h3>

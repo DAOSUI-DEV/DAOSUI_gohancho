@@ -151,7 +151,7 @@ function rLog() {
     '<div class="pfc3"><div class="P">P たんぱく質<span class="num">' + r1(d.p) + ' g</span>' + pp[0] + '%</div><div class="F">F 脂質<span class="num">' + r1(d.f) + ' g</span>' + pp[1] + '%</div><div class="C">C 炭水化物<span class="num">' + r1(d.c) + ' g</span>' + pp[2] + '%</div></div>';
   $('#logshare').innerHTML = d.rows.length ? shareBtns('day|' + id + '|' + S.logD, MN[id] + 'のこの日をLINEで送る') : '';
   $('#logmeals').innerHTML = (d.rows.length ? d.rows.map(r => { const m = r.m; return '<button class="ml" data-a="open" data-v="' + esc(m.id) + '">' + (m.photo ? '<img class="th" src="' + esc(m.photo) + '" alt="" loading="lazy">' : '<span class="th">' + esc(m.slot) + '</span>') + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' ' + esc(m.slot) + (r.s === 1 ? '' : ' · ' + shL(r.s) + 'を食べた') + '</small></span><span class="k num">' + fmt(m.kcal * r.s) + '<small>kcal</small></span></button>'; }).join('') : '<p class="none">この日の記録はまだありません</p>') +
-    (d.rows.length ? '<div class="shr"><button class="act" data-a="align">' + MN[id] + 'と同じものを食べた人に付ける</button></div>' : '');
+    (d.rows.length ? '<div class="shr"><button class="act" data-a="align">' + MN[id] + 'と同じものを食べた人に付ける</button><button class="act" data-a="fix" data-v="' + S.logD + '">この日をまとめて直す</button></div>' : '');
   const days = [];
   for (let i = 6; i >= 0; i--) days.push(addD(S.logD, -i));
   const ks = days.map(x => dayOf(id, x).k), mx = Math.max(g * 1.15, ...ks);
@@ -169,7 +169,7 @@ function rTeam() {
   const D = S.teamD;
   $('#teamdate').textContent = md(D) + (D === today() ? ' 今日' : '');
   $('#teamrows').innerHTML = M.map(x => { const d = dayOf(x.id, D), g = tgt(x.id); return '<button class="tm" data-a="tologd" data-v="' + x.id + '"><span class="t1">' + av(x.id) + '<span><b>' + x.n + '</b><br><small>目安 ' + fmt(g) + ' kcal</small></span><span class="num">' + fmt(d.k) + '</span><small>kcal</small></span><i class="bar"><i style="width:' + Math.min(100, d.k / g * 100).toFixed(1) + '%;background:var(--m-' + x.id + ')"></i></i><span class="pf"><span class="P">P ' + r1(d.p) + 'g</span><span class="F">F ' + r1(d.f) + 'g</span><span class="C">C ' + r1(d.c) + 'g</span></span><span class="ds">' + (d.rows.length ? esc(d.rows.map(r => r.m.name + (r.s === 1 ? '' : ' ' + shL(r.s))).join('、')) : '記録なし') + '</span></button>'; }).join('');
-  $('#teamshare').innerHTML = shareBtns('team|' + D, 'この日のみんなをLINEで送る');
+  $('#teamshare').innerHTML = shareBtns('team|' + D, 'この日のみんなをLINEで送る') + (S.meals.some(m => m.date === D) ? '<button class="act" data-a="fix" data-v="' + D + '">この日の割合をまとめて直す</button>' : '');
   const days = [];
   for (let i = 6; i >= 0; i--) days.push(addD(D, -i));
   const tot = {};
@@ -238,7 +238,7 @@ function rSetNet() {
 function openSettings() {
   $('#set-me').innerHTML = meButtons('setme2');
   $('#set-t').innerHTML = M.map(x => '<label class="tset" style="--mc:var(--m-' + x.id + ')">' + av(x.id) + '<b>' + x.n + '</b><input id="t-' + x.id + '" inputmode="numeric" value="' + tgt(x.id) + '" aria-label="' + x.n + 'の目安kcal"><span>kcal</span></label>').join('');
-  rSetCl(); rSetAI(); rSetNet(); show('#s-set');
+  rSetCl(); rSetAI(); rSetUndo(); rSetNet(); show('#s-set');
 }
 async function saveSet(btn) {
   const t = {};
@@ -459,11 +459,12 @@ async function save() {
   const bs = $$('[data-a=save]');
   for (const b of bs) b.disabled = true;
   try {
+    const uk = await snap((F.id ? '「' : '新しく「') + rec.name + (F.id ? '」を編集' : '」を記録'), [rec.id]);
     const r = await S.group.save(rec);
     if (F && F.emb) { const first = items.find(i => i.src === 'ai') || items[0]; const v = calc(first); ai.remember(F.emb, { n: first.n, q: qLabel(first), k: Math.round(v.k), p: rr(v.p), f: rr(v.f), c: rr(v.c), b: Object.assign({}, first.b, { x: first.x }) }).catch(() => {}); }
     const isNew = !F.id;
     closeSheet('form'); rebuild(); render();
-    toast((isNew ? '記録しました' : '更新しました') + (r.sent ? '' : '（つながったら届けます）'), '<a class="act lineb" href="' + esc(lineHref(mealText(r.rec))) + '" target="_blank" rel="noopener">' + ic('line') + 'LINEで送る</a>');
+    toast((isNew ? '記録しました' : '更新しました') + (r.sent ? '' : '（つながったら届けます）'), '<a class="act lineb" href="' + esc(lineHref(mealText(r.rec))) + '" target="_blank" rel="noopener">' + ic('line') + 'LINEで送る</a>' + undoBtn(uk));
   } catch (e) { toast('保存できませんでした：' + ((e && e.message) || '')); }
   finally { for (const b of bs) b.disabled = false; }
 }
@@ -495,6 +496,7 @@ function rAlign() {
 async function doAlign(btn) {
   const A = S.al, ids = [...A.sel];
   btn.disabled = true; btn.textContent = '揃えています…';
+  const uk = await snap(MN[A.from] + 'の' + md(A.date) + 'を' + MN[A.to] + 'にも付ける', ids);
   let n = 0;
   for (const id of ids) {
     const m = find(id);
@@ -504,7 +506,72 @@ async function doAlign(btn) {
     try { await S.group.save(Object.assign({}, m, { eaters, u: Date.now(), w: S.dev })); n++; } catch { }
   }
   closeSheet('align'); rebuild(); render();
-  toast(n + '件を' + MN[A.to] + 'にも付けました');
+  toast(n + '件を' + MN[A.to] + 'にも付けました', undoBtn(uk));
+}
+
+/* ---- 元に戻す：このスマホでした変更の前の状態を、最近15回分だけスマホに残す ---- */
+const UNDO_MAX = 15;
+const undoBtn = k => (k ? '<button class="act" data-a="undo" data-v="' + esc(k) + '">元に戻す</button>' : '');
+async function snap(label, ids) {
+  try {
+    const prev = ids.map(id => { const r = S.all.get(id); return r ? JSON.parse(JSON.stringify(r)) : { id, none: 1 }; });
+    const list = (await db.kvGet('undo')) || [];
+    const k = Date.now().toString(36) + randomId(3);
+    list.unshift({ k, at: Date.now(), label: String(label).slice(0, 60), prev });
+    await db.kvSet('undo', list.slice(0, UNDO_MAX));
+    return k;
+  } catch { return ''; }
+}
+async function undo(k) {
+  const list = (await db.kvGet('undo')) || [], b = list.find(x => x.k === k);
+  if (!b) { toast('戻せる履歴がありません'); return; }
+  const uk = await snap('「' + b.label + '」を取り消し', b.prev.map(p => p.id));
+  let n = 0;
+  for (const p of b.prev) {
+    const cur = S.all.get(p.id), now = Date.now();
+    try {
+      if (p.none) { if (cur && !cur.del) { await S.group.save({ id: p.id, u: now, w: S.dev, del: 1, likes: cur.likes }); n++; } }
+      else { await S.group.save(Object.assign({}, p, { u: now, w: S.dev, likes: cur ? cur.likes : p.likes })); n++; }
+    } catch { }
+  }
+  await db.kvSet('undo', ((await db.kvGet('undo')) || []).filter(x => x.k !== k));
+  rebuild(); render();
+  if (!$('#s-set').hidden) rSetUndo();
+  toast('元に戻しました（' + n + '件）', undoBtn(uk));
+}
+async function rSetUndo() {
+  const list = (await db.kvGet('undo')) || [], el = $('#set-undo');
+  el.innerHTML = list.length ? '<p class="sub">このスマホでした変更を、最近' + UNDO_MAX + '回分まで元に戻せます（ほかの人のスマホでした変更は出ません）。</p>' +
+    list.map(b => { const d = new Date(b.at); return '<div class="ul"><span>' + esc(b.label) + '<small>' + md(ymd(d)) + ' ' + hm(d) + ' · ' + b.prev.length + '件</small></span><button class="act" data-a="undo2" data-v="' + esc(b.k) + '">元に戻す</button></div>'; }).join('')
+    : '<p>まだありません。記録の編集・削除・まとめて直す・ほかの人に付ける、をすると、ここから元に戻せます。</p>';
+}
+
+/* ---- まとめて直す：その日の記録 × 3人の割合を1画面で ---- */
+const sameE = (a, b) => M.every(x => Math.abs((a[x.id] || 0) - (b[x.id] || 0)) < 1e-6);
+function openFix(date) { S.fx = { date, ch: new Map() }; rFix(); show('#s-fix'); $('#s-fix').scrollTop = 0; }
+function rFix() {
+  const D = S.fx.date, list = S.meals.filter(m => m.date === D).sort((a, b) => a.time.localeCompare(b.time));
+  const eat = m => S.fx.ch.get(m.id) || m.eaters;
+  $('#fx-date').textContent = md(D) + (D === today() ? ' 今日' : '');
+  $('#fx-sum').innerHTML = M.map(x => { let k = 0; for (const m of list) k += m.kcal * (eat(m)[x.id] || 0); return '<span>' + av(x.id) + '<b class="num">' + fmt(k) + '</b><small>kcal</small></span>'; }).join('');
+  $('#fx-list').innerHTML = list.length ? list.map(m => {
+    const e = eat(m), none = !M.some(x => e[x.id] > 0);
+    return '<div class="fxm' + (S.fx.ch.has(m.id) ? ' ch' : '') + '"><div class="fxh">' + (m.photo ? '<img class="th" src="' + esc(m.photo) + '" alt="">' : '<span class="th">' + esc(m.slot) + '</span>') + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' ' + esc(m.slot) + ' · 全量 ' + fmt(m.kcal) + ' kcal</small></span></div>' +
+      M.map(x => { const s = e[x.id] || 0; return '<div class="fxr" style="--mc:var(--m-' + x.id + ')">' + av(x.id) + '<div class="opts" role="group" aria-label="' + x.n + 'が食べた量">' + SH.map(o => '<button class="opt" data-a="fxs" data-v="' + esc(m.id) + '|' + x.id + '|' + o[0] + '" aria-pressed="' + (Math.abs(o[0] - s) < 0.01) + '">' + o[1] + '</button>').join('') + '</div></div>'; }).join('') +
+      (none ? '<p class="errl">だれも選ばれていません。この記録を消すなら、記録を開いて削除してね</p>' : '') + '</div>';
+  }).join('') : '<p class="none">この日の記録はありません</p>';
+  const n = S.fx.ch.size, bad = [...S.fx.ch.values()].some(e => !M.some(x => e[x.id] > 0));
+  for (const b of $$('[data-a=fxdo]')) { b.disabled = !n || bad; b.textContent = n ? '保存（' + n + '件）' : '保存'; }
+}
+async function doFix() {
+  const ids = [...S.fx.ch.keys()];
+  if (!ids.length) return;
+  for (const b of $$('[data-a=fxdo]')) b.disabled = true;
+  const uk = await snap('まとめて直す（' + md(S.fx.date) + '）', ids);
+  let n = 0;
+  for (const id of ids) { const m = find(id); if (!m) continue; try { await S.group.save(Object.assign({}, m, { eaters: S.fx.ch.get(id), u: Date.now(), w: S.dev })); n++; } catch { } }
+  S.fx.ch = new Map(); closeSheet('fix'); rebuild(); render();
+  toast(n + '件を直しました', undoBtn(uk));
 }
 
 /* ---- いいね・削除 ---- */
@@ -521,7 +588,7 @@ function del(id) {
     const m = find(id);
     if (!m) return;
     closeSheet('det');
-    try { await S.group.save({ id, u: Date.now(), w: S.dev, del: 1, likes: m.likes }); toast('削除しました'); } catch { toast('削除できませんでした'); }
+    try { const uk = await snap('「' + m.name + '」を削除', [id]); await S.group.save({ id, u: Date.now(), w: S.dev, del: 1, likes: m.likes }); toast('削除しました', undoBtn(uk)); } catch { toast('削除できませんでした'); }
   }, '削除する');
 }
 
@@ -548,7 +615,7 @@ document.addEventListener('click', e => {
   else if (a === 'setme2') { setMe(v); show('#s-set'); }
   else if (a === 'settings') { if (S.key) openSettings(); else openStart(); }
   else if (a === 'saveset') saveSet(t);
-  else if (a === 'close') closeSheet(v);
+  else if (a === 'close') { if (v === 'fix' && S.fx && S.fx.ch.size) confirmDlg('保存していない変更を捨てますか？', () => { S.fx.ch = new Map(); closeSheet('fix'); }, '捨てる'); else closeSheet(v); }
   else if (a === 'copy') copy(v);
   else if (a === 'nshare') nshare(v);
   else if (a === 'edit') { const m = find(v); if (m) openForm(m); }
@@ -584,6 +651,12 @@ document.addEventListener('click', e => {
   else if (a === 'cloff') confirmDlg('Claudeでの推定をオフにして、キーを消しますか？（3人のスマホから消えます。Console のキーも削除しておいてね）', async () => { try { await S.group.saveConfig({ targets: S.cfg.targets, ak: '' }); rSetCl(); toast('オフにしました'); } catch { toast('保存できませんでした'); } }, 'オフにする');
   else if (a === 'reload') location.reload();
   else if (a === 'align') openAlign();
+  else if (a === 'fix') openFix(v);
+  else if (a === 'fxd') { const go3 = () => { S.fx = { date: addD(S.fx.date, +v), ch: new Map() }; rFix(); }; if (S.fx.ch.size) confirmDlg('保存していない変更があります。捨てて日付を移りますか？', go3, '捨てて移る'); else go3(); }
+  else if (a === 'fxs') { const p = v.split('|'), m = find(p[0]); if (m) { const e = Object.assign({}, S.fx.ch.get(m.id) || m.eaters); if (+p[2] > 0) e[p[1]] = +p[2]; else delete e[p[1]]; if (sameE(e, m.eaters)) S.fx.ch.delete(m.id); else S.fx.ch.set(m.id, e); rFix(); } }
+  else if (a === 'fxdo') doFix();
+  else if (a === 'undo') undo(v);
+  else if (a === 'undo2') { const lbl = t.parentElement && t.parentElement.querySelector('span') ? t.parentElement.querySelector('span').firstChild.textContent : ''; confirmDlg('「' + lbl + '」の前の状態に戻しますか？ 同じ記録をその後に変えていた場合、その変更も戻ります。', () => undo(v), '戻す'); }
   else if (a === 'alto') { S.al.to = v; alDefault(); rAlign(); }
   else if (a === 'aldo') doAlign(t);
   else if (!F) return;
@@ -634,7 +707,7 @@ $('#al-list').addEventListener('change', e => { const id = e.target.dataset.al; 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('#dlg').hidden) { $('#dlg').hidden = true; return; }
-  for (const n of ['form', 'det', 'align', 'inv', 'set']) if (!$('#s-' + n).hidden) { closeSheet(n); return; }
+  for (const n of ['form', 'det', 'align', 'fix', 'inv', 'set']) if (!$('#s-' + n).hidden) { closeSheet(n); return; }
 });
 /* 開いている間に別の招待リンクを開いた時 */
 window.addEventListener('hashchange', () => {
