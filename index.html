@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://mqtt.eclipseprojects.io https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.anthropic.com wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://mqtt.eclipseprojects.io https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>ごはん帖</title>
 <meta name="description" content="写真を撮ってカロリーを記録し、3人で誰がどれだけ食べたかを共有するアプリ。">
@@ -124,7 +124,9 @@
   <p class="sub">リングやバーの基準。3人全員に共有されます。</p>
   <div id="set-t"></div>
   <button class="btn wide" data-a="saveset">目安を保存する</button>
-  <h3 class="fh">写真のAI</h3>
+  <h3 class="fh">Claudeで推定（高精度）</h3>
+  <div class="card" id="set-cl"></div>
+  <h3 class="fh">スマホの中の写真AI</h3>
   <div class="card" id="set-ai"></div>
   <h3 class="fh">通信</h3>
   <div class="card" id="set-net"></div>
@@ -133,6 +135,7 @@
   <button class="act danger" data-a="wipe">このスマホの記録を消す</button>
   <details class="itd"><summary>出典・ライセンス</summary><div class="lic">
     <p>食品の成分：日本食品標準成分表（八訂）増補2023年から引用（文部科学省）。料理・コンビニの値は成分表などをもとにした目安、チェーン店は各社が公開している栄養成分（はらはちぶ DAOSUI_harahachibu のデータを使用）。</p>
+    <p>高精度モード：Anthropic の Claude API（Sonnet 5.5）。写真は長い辺1024pxに縮めて送ります。</p>
     <p>写真判定のAI：Google SigLIP base patch16-224（Apache-2.0）を Transformers.js（Apache-2.0）・ONNX Runtime Web（MIT）で動かしています。</p>
     <p>通信：mqtt.js 5.15.1（MIT）。中継は無料の公開MQTTサーバー（HiveMQ・EMQX・Eclipse）。</p>
   </div></details>

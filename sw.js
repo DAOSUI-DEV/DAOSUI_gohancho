@@ -1,8 +1,8 @@
 /* ごはん帖：一度ひらいたら電波がなくても動くようにする
    アプリを更新した時は CACHE の番号を上げる（スマホに新しい版が届く） */
-const CACHE = 'gohancho-v1';
+const CACHE = 'gohancho-v2';
 const FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'mqtt.min.js',
-  'js/app.js', 'js/conf.js', 'js/db.js', 'js/sync.js', 'js/foods.js', 'js/ai.js', 'js/ai-worker.js',
+  'js/app.js', 'js/conf.js', 'js/db.js', 'js/sync.js', 'js/foods.js', 'js/ai.js', 'js/ai-worker.js', 'js/claude.js',
   'data/dishes.js', 'data/photo-labels.js', 'data/foods.json', 'data/dishes-more.json', 'data/chains.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => {

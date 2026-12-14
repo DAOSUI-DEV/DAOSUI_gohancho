@@ -158,7 +158,8 @@ function cleanCfg(d) {
   if (!d || typeof d !== 'object' || !(+d.u > 0)) return null;
   const t = {};
   for (const k of MEMBER_IDS) { const v = num((d.targets || {})[k], 0, 6000); if (v >= 500) t[k] = v; }
-  return { u: +d.u, w: str(d.w, 24), targets: t };
+  const ak = typeof d.ak === 'string' && /^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(d.ak) ? d.ak : '';   // Claude のAPIキー（暗号化して共有）
+  return { u: +d.u, w: str(d.w, 24), targets: t, ak };
 }
 
 /* ---- 通り道：公開MQTTサーバー（3つ全部につなぐ。書く時は全部に、読むのは1つから） ---- */
@@ -347,8 +348,8 @@ export function Group(o) {
       const n = await sendRec(mg, true);
       return { rec: mg, sent: n > 0 };
     },
-    async saveConfig(targets) {
-      const cfg = cleanCfg({ u: Date.now(), w: o.dev, targets });
+    async saveConfig(c) {
+      const cfg = cleanCfg({ u: Date.now(), w: o.dev, targets: c.targets, ak: c.ak });
       await o.store.kvSet('cfg', cfg);
       o.onConfig(cfg);
       await sendCfg(cfg, true);

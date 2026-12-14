@@ -6,6 +6,7 @@ import * as db from './db.js';
 import { Group, NET, newKey, keyFromText, inviteUrl, appUrl, randomId, markOf } from './sync.js';
 import * as foods from './foods.js';
 import * as ai from './ai.js';
+import * as cl from './claude.js';
 
 /* ---- 小さな道具 ---- */
 const $ = s => document.querySelector(s);
@@ -211,6 +212,23 @@ function rSetAI() {
     el.innerHTML = '<p>' + esc(ai.SIZE_NOTE) + '。準備すると、写真から料理の候補が出ます。写真はどこにも送りません。</p><button class="btn" data-a="aiprep">AIを準備する</button>';
   }
 }
+const clKey = () => 'gohan.cl.' + today();
+const clCount = () => +db.local.get(clKey(), 0) || 0;
+function rSetCl() {
+  const el = $('#set-cl'), k = S.cfg.ak;
+  if (k) {
+    el.innerHTML = '<p><b>オン</b>（' + cl.MODEL_NAME + '・キーの末尾 ' + esc(k.slice(-4)) + '）。写真を選ぶと、Claudeが料理と量をまとめて推定します。3人のスマホで使えます。</p><p class="sub">このスマホの今日の利用：' + clCount() + ' / ' + cl.DAILY_MAX + '回</p><button class="act danger" data-a="cloff">オフにする（キーを消す）</button>';
+    return;
+  }
+  el.innerHTML = '<p>Claude Console で作ったAPIキーを貼ると、写真から料理と量をまとめて推定します（1枚あたり約1円）。1人が入れれば3人のスマホで使えます。</p><input id="cl-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..." aria-label="APIキー"><div class="prow"><button class="btn" data-a="clsave">確かめて保存する</button></div><p class="warn">キーは暗号化して、グループの3人と共有します。招待リンクを知っている人は使えてしまうので、Console で上限金額を設定して、使い終わったらキーを削除してください。</p>';
+}
+async function clSave(btn) {
+  const k = ($('#cl-key').value || '').trim();
+  if (!cl.keyOk(k)) { toast('sk-ant- で始まるキーを貼ってね'); return; }
+  btn.disabled = true; btn.textContent = '確かめています…';
+  try { await cl.check(k); await S.group.saveConfig({ targets: S.cfg.targets, ak: k }); rSetCl(); toast('Claudeにつながりました。3人のスマホでオンになります'); }
+  catch (e) { toast((e && e.message) || 'つながりませんでした'); btn.disabled = false; btn.textContent = '確かめて保存する'; }
+}
 function rSetNet() {
   const n = S.net;
   $('#set-net').innerHTML = '<p>' + (n.up ? 'つながっている中継サーバー：<b>' + esc((n.names || []).join('・')) + '</b>（読んでいるのは ' + esc(n.primary || '') + '）' : 'いまはつながっていません。記録はこのスマホに保存され、つながった時に届けます。') + '</p>' +
@@ -219,13 +237,13 @@ function rSetNet() {
 function openSettings() {
   $('#set-me').innerHTML = meButtons('setme2');
   $('#set-t').innerHTML = M.map(x => '<label class="tset" style="--mc:var(--m-' + x.id + ')">' + av(x.id) + '<b>' + x.n + '</b><input id="t-' + x.id + '" inputmode="numeric" value="' + tgt(x.id) + '" aria-label="' + x.n + 'の目安kcal"><span>kcal</span></label>').join('');
-  rSetAI(); rSetNet(); show('#s-set');
+  rSetCl(); rSetAI(); rSetNet(); show('#s-set');
 }
 async function saveSet(btn) {
   const t = {};
   for (const x of M) { const v = num($('#t-' + x.id).value); t[x.id] = v >= 500 && v <= 6000 ? v : tgt(x.id); }
   btn.disabled = true;
-  try { await S.group.saveConfig(t); toast('目安を保存しました'); } catch { toast('保存できませんでした'); } finally { btn.disabled = false; }
+  try { await S.group.saveConfig({ targets: t, ak: S.cfg.ak }); toast('目安を保存しました'); } catch { toast('保存できませんでした'); } finally { btn.disabled = false; }
 }
 function inviteText() { return 'ごはん帖のグループに招待します。このリンクを開くと、3人の記録が見られます（このトークの外には貼らないでね）\n' + inviteUrl(S.key); }
 function openInvite() {
@@ -244,13 +262,13 @@ async function joinGroup(key) {
   S.all = new Map((await db.allMeals()).map(r => [r.id, r]));
   rebuild();
   const cfg = await db.kvGet('cfg');
-  S.cfg = { targets: Object.assign({}, DEF_TARGET, cfg ? cfg.targets : {}) };
+  S.cfg = { targets: Object.assign({}, DEF_TARGET, cfg ? cfg.targets : {}), ak: cfg && cfg.ak || '' };
   S.net = { up: false, names: [] };
   S.group = Group({
     key, dev: S.dev,
     store: { all: db.allMeals, get: db.getMeal, put: db.putMeal, kvGet: db.kvGet, kvSet: db.kvSet },
     onRecord: r => { S.all.set(r.id, r); later(); },
-    onConfig: c => { S.cfg = { targets: Object.assign({}, DEF_TARGET, c.targets) }; later(); },
+    onConfig: c => { S.cfg = { targets: Object.assign({}, DEF_TARGET, c.targets), ak: c.ak || '' }; later(); if (!$('#s-set').hidden) rSetCl(); },
     onStatus: st => { S.net = st; netPill(); }
   });
   render();
@@ -296,8 +314,16 @@ function openForm(m) {
 function showPrev() { const has = !!F.photo; $('#prev').hidden = !has; if (has) $('#prev').src = F.photo; else $('#prev').removeAttribute('src'); $('#pke').hidden = has; $('#prow').hidden = !has; $('#pick').style.borderStyle = has ? 'solid' : 'dashed'; }
 function rAI() {
   const el = $('#f-ai'), a = F.ai;
-  if (!F.blob || !a) { el.innerHTML = ''; return; }
-  if (a.st === 'need') { el.innerHTML = '<div class="aibox"><p>写真から料理の候補を出すには、AIの準備が必要です（' + esc(ai.SIZE_NOTE) + '）。準備しなくても、下で料理を探して記録できます。</p><button class="btn" data-a="aiprep">AIを準備する</button></div>'; return; }
+  if (!a || (!F.blob && !String(a.st).startsWith('c'))) { el.innerHTML = ''; return; }
+  if (a.st === 'cbusy') { el.innerHTML = '<div class="aibox"><div class="row"><span class="spin" aria-hidden="true"></span>' + esc(a.text ? 'Claudeが「' + a.text + '」を推定しています…' : 'Claude（' + cl.MODEL_NAME + '）が写真を見ています…（10〜20秒）') + '</div></div>'; return; }
+  if (a.st === 'cok') {
+    el.innerHTML = '<div class="aibox"><p>' + ic('spark') + ' Claudeの推定を「食べた物」に入れました' + (a.conf ? '（確からしさ：' + esc(a.conf) + '）' : '') + '。' + esc(a.note) + '</p>' +
+      (a.serv >= 1.5 ? '<p>写真は約' + esc(r1(a.serv)) + '人前の見立て。分けて食べたなら、下で割合を選んでね。</p>' : '') +
+      '<p class="sub">量がちがう時は −／＋ で調整。メモに「大盛り」「半分残した」などを書いて「もう一度推定」もできます。</p><div class="prow"><button class="act" data-a="clretry">もう一度推定</button>' + (F.blob && ai.isReady() ? '<button class="act" data-a="aiinstead">スマホのAIの候補を見る</button>' : '') + '</div></div>';
+    return;
+  }
+  if (a.st === 'cerr') { el.innerHTML = '<div class="aibox err"><p>' + esc(a.msg) + '</p><button class="act" data-a="clretry">もう一度</button></div>'; return; }
+  if (a.st === 'need') { el.innerHTML = '<div class="aibox"><p>写真から料理の候補を出すには、AIの準備が必要です（' + esc(ai.SIZE_NOTE) + '）。準備しなくても、下で料理を探して記録できます。</p><p class="sub">設定で「Claudeで推定」をオンにすると、もっと正確になります。</p><button class="btn" data-a="aiprep">AIを準備する</button></div>'; return; }
   if (a.st === 'prep') { el.innerHTML = '<div class="aibox"><p id="ai-t">AIを準備しています…</p><div class="prog"><i id="ai-p"></i></div></div>'; return; }
   if (a.st === 'busy') { el.innerHTML = '<div class="aibox"><div class="row"><span class="spin" aria-hidden="true"></span>料理を見ています…</div></div>'; return; }
   if (a.st === 'err') { el.innerHTML = '<div class="aibox err"><p>' + esc(a.msg) + '</p><button class="act" data-a="airetry">もう一度</button></div>'; return; }
@@ -329,16 +355,47 @@ async function runAI() {
   catch (e) { if (!F) return; F.ai = { st: 'err', msg: '候補を出せませんでした：' + ((e && e.message) || '') }; }
   rAI();
 }
+async function runClaude(text) {
+  if (!F || !S.cfg.ak) return;
+  const img = text ? null : F.big;
+  if (!img && !text) return;
+  if (clCount() >= cl.DAILY_MAX) { F.ai = { st: 'cerr', msg: 'このスマホの今日の上限（' + cl.DAILY_MAX + '回）に達しました。検索か自分で入力して記録してね', text }; rAI(); return; }
+  if (S.cac) S.cac.abort();
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 60000);
+  S.cac = ac;
+  F.ai = { st: 'cbusy', text }; rAI();
+  try {
+    const r = await cl.estimate({ key: S.cfg.ak, blob: img, hint: text || '', note: $('#f-note').value.trim(), signal: ac.signal });
+    db.local.set(clKey(), clCount() + 1);
+    if (!F || S.cac !== ac) return;
+    const tag = text ? 't:' + text : 'p';   // 写真の推定は前の写真の推定と入れかえ、名前からの推定は足す
+    F.items = F.items.filter(i => i.cl !== tag);
+    for (const i of r.items) F.items.push({ n: i.n, src: 'ai', cl: tag, x: 1, b: { k: i.k, p: i.p, f: i.f, c: i.c, m: 'x', x: 1, u: i.q || (text ? '1人前' : '写真の量'), us: [] } });
+    if (r.name && r.items.length > 1 && !$('#f-name').value.trim()) $('#f-name').value = r.name;
+    if (r.drink) { F.slot = 'ドリンク'; rSlot(); }
+    F.ai = { st: 'cok', conf: r.conf, note: r.note, serv: text ? 0 : r.servings, text };
+    rItems(); rAI();
+  } catch (e) {
+    if (!F || S.cac !== ac) return;
+    F.ai = { st: 'cerr', msg: e && e.name === 'AbortError' ? '時間がかかりすぎたので止めました。もう一度試してね' : (e && e.message) || '推定できませんでした', text };
+    rAI();
+  } finally { clearTimeout(timer); }
+}
 async function photoOf(file) {
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { bmp = await createImageBitmap(file); }
   const sc = Math.min(1, 480 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(bmp.width * sc)); cv.height = Math.max(1, Math.round(bmp.height * sc));
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-  if (bmp.close) bmp.close();
   const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('写真を読み込めなかった'))), 'image/jpeg', 0.62));
   const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
-  return { blob, url };
+  /* Claude に送る分（長い辺1024px） */
+  const s2 = Math.min(1, 1024 / Math.max(bmp.width, bmp.height)), c2 = document.createElement('canvas');
+  c2.width = Math.max(1, Math.round(bmp.width * s2)); c2.height = Math.max(1, Math.round(bmp.height * s2));
+  c2.getContext('2d').drawImage(bmp, 0, 0, c2.width, c2.height);
+  if (bmp.close) bmp.close();
+  const big = await new Promise((res, rej) => c2.toBlob(b => (b ? res(b) : rej(new Error('写真を読み込めなかった'))), 'image/jpeg', 0.8));
+  return { blob, url, big };
 }
 let qT = 0;
 async function rRes() {
@@ -348,10 +405,11 @@ async function rRes() {
   try { await foods.load(); } catch { el.innerHTML = '<p class="sub">食品データを読み込めませんでした。電波を確認してね。</p>'; return; }
   if (!F || $('#f-q').value.trim() !== q) return;
   F.res = foods.search(q, 20);
-  el.innerHTML = F.res.length ? F.res.map((x, i) => {
+  const clRow = S.cfg.ak ? '<button class="ri" data-a="cltext"><b>' + ic('spark') + ' Claudeで「' + esc(q) + '」を推定</b><small>写真がない時・見つからない時に</small></button>' : '';
+  el.innerHTML = clRow + (F.res.length ? F.res.map((x, i) => {
     const sub = x.kind === 'mext' ? '食品成分表 · 100gあたり' : x.chain ? x.chain + ' · ' + (x.u || '1品') : (x.u || '1人前') + (x.g ? ' · ' + x.g : '');
     return '<button class="ri" data-a="pick" data-v="' + i + '"><b>' + esc(x.n) + '</b><small>' + esc(sub) + '</small><span class="num">' + fmt(x.k) + ' kcal</span></button>';
-  }).join('') : '<p class="sub">見つかりませんでした。言い方を変えるか「自分で入力する」で記録してね。</p>';
+  }).join('') : '<p class="sub">見つかりませんでした。言い方を変えるか「自分で入力する」で記録してね。</p>');
 }
 function rItems() {
   $('#f-items').innerHTML = F.items.length ? F.items.map((it, i) => {
@@ -482,8 +540,14 @@ document.addEventListener('click', e => {
   }
   else if (a === 'airm') confirmDlg('写真のAIのデータを消しますか？（覚えた写真は残ります）', async () => { await ai.remove(); rSetAI(); toast('消しました'); }, '消す');
   else if (a === 'aiforget') confirmDlg('覚えた写真の特徴を忘れますか？', async () => { await ai.forgetMemory(); rSetAI(); toast('忘れました'); }, '忘れる');
+  else if (a === 'clsave') clSave(t);
+  else if (a === 'cloff') confirmDlg('Claudeでの推定をオフにして、キーを消しますか？（3人のスマホから消えます。Console のキーも削除しておいてね）', async () => { try { await S.group.saveConfig({ targets: S.cfg.targets, ak: '' }); rSetCl(); toast('オフにしました'); } catch { toast('保存できませんでした'); } }, 'オフにする');
+  else if (a === 'reload') location.reload();
   else if (!F) return;
   else if (a === 'save') save();
+  else if (a === 'clretry') runClaude(F.ai && F.ai.text || '');
+  else if (a === 'cltext') { const q = $('#f-q').value.trim(); if (!q) return; $('#f-q').value = ''; rRes(); runClaude(q); }
+  else if (a === 'aiinstead') runAI();
   else if (a === 'airetry') runAI();
   else if (a === 'aimore') { if (F.ai) { F.ai.more = true; rAI(); } }
   else if (a === 'cand') {
@@ -496,7 +560,7 @@ document.addEventListener('click', e => {
   else if (a === 'rmit') { F.items.splice(+v, 1); rItems(); }
   else if (a === 'qu' || a === 'qd') { const it = F.items[+v]; if (!it) return; let j = QX.findIndex(x => x >= it.x - 1e-9); if (j < 0) j = QX.length - 1; if (a === 'qu') it.x = QX[Math.min(QX.length - 1, QX[j] > it.x + 1e-9 ? j : j + 1)]; else it.x = QX[Math.max(0, j - 1)]; rItems(); }
   else if (a === 'ug') { const p = v.split('|'), it = F.items[+p[0]]; if (it) { it.x = +p[1]; rItems(); } }
-  else if (a === 'rmphoto') { F.photo = ''; F.blob = null; F.emb = null; F.ai = null; showPrev(); rAI(); }
+  else if (a === 'rmphoto') { F.photo = ''; F.blob = null; F.big = null; F.emb = null; F.ai = null; showPrev(); rAI(); }
   else if (a === 'slot') { F.slot = v; rSlot(); }
   else if (a === 'share') { const p = v.split('|'), s = +p[1]; if (s > 0) F.eaters[p[0]] = s; else delete F.eaters[p[0]]; rEat(); }
   else if (a === 'even') { let ids = M.map(x => x.id).filter(i => F.eaters[i] > 0); if (!ids.length) ids = [S.me || 'saito']; F.eaters = {}; for (const i of ids) F.eaters[i] = 1 / ids.length; rEat(); }
@@ -506,7 +570,7 @@ $('#file').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!f || !F) return;
-  try { const p = await photoOf(f); if (!F) return; F.blob = p.blob; F.photo = p.url; F.emb = null; showPrev(); runAI(); }
+  try { const p = await photoOf(f); if (!F) return; F.blob = p.blob; F.big = p.big; F.photo = p.url; F.emb = null; showPrev(); if (S.cfg.ak) runClaude(''); else runAI(); }
   catch { toast('この写真を読み込めませんでした。別の写真で試してね'); }
 });
 $('#f-q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(rRes, 160); });
@@ -553,5 +617,15 @@ async function boot() {
   if (hk) toast('グループに入りました');
   if (!S.me) openMe(null);
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* 新しい版が入ったら読み込み直す（記録の途中なら知らせるだけ） */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const had = !!navigator.serviceWorker.controller;
+  let done = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || done) return;
+    if (F) { toast('新しい版があります', '<button class="act" data-a="reload">読み込み直す</button>'); return; }
+    done = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 boot();
